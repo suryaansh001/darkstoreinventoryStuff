@@ -1,0 +1,25 @@
+# Intelligent Dark Store Replenishment Intelligence System
+# Requirements for Local Execution
+
+# Core PySpark
+pyspark>=3.3.0
+
+# Delta Lake
+delta-spark>=2.2.0
+
+# MLflow for experiment tracking
+mlflow>=2.0.0
+
+# XGBoost for optional ML forecasting
+xgboost>=1.7.0
+
+# Pandas for data manipulation (used in ML notebook)
+pandas>=1.5.0
+
+# Optional: For visualization (if needed)
+# matplotlib>=3.6.0
+# seaborn>=0.11.0
+
+# Optional: For Jupyter notebook execution (if running as notebooks)
+# jupyter>=1.0.0
+# notebook>=6.5.0
