@@ -1,555 +1,168 @@
-PROJECT 2
+ Intelligent Dark Store Replenishment System
 
-Intelligent Dark Store Replenishment Intelligence System
-Region-Aware Product Replenishment Engine for Quick Commerce Dark Stores
-
-Platform: Databricks Community Edition (Free)
-Dataset: Instacart Market Basket Analysis + Simulated Regional Dark Store Layer
-
-Tech Stack:
-PySpark | Spark SQL | Delta Lake | MLflow | Statistical Analysis | Window Functions | XGBoost (Optional Forecasting)
-
-Built for:
-Celebal Technologies Data Science Internship
+A region-aware product replenishment engine for quick-commerce dark stores built on PySpark, Spark SQL, Delta Lake, and MLflow using a Medallion Architecture.
 
 ---
 
-1. Why This Project Is an Excellent Choice
+## 1. Executive Overview
+
+Quick-commerce platforms rely on **dark stores**—small micro-fulfillment centers situated close to high-density customer zones to enable rapid delivery. Because shelf capacity in dark stores is severely constrained, stock management requires precise, data-driven replenishment.
+
+This project implements an enterprise-grade analytics pipeline that processes multi-million row order datasets to evaluate regional demand patterns, detect emerging and declining product trends, compute explainable operational risk scores, and generate actionable inventory replenishment actions (**SEND**, **STOP**, **WATCH**).
+
+### Key Highlights
+* **Medallion Architecture**: Fully modular Bronze, Silver, and Gold Delta Lake pipelines.
+* **Region-Aware Analytics**: Synthetic dark store layer to model store-specific demand variances across residential, corporate, and campus micro-zones.
+* **Explainable Operational KPIs**: Combines ABC/Pareto classification, store-SKU affinity, and multi-factor inventory risk scoring.
+* **Hybrid Approach**: SQL-first analytical decision rules complemented by optional ML-based demand forecasting (XGBoost / Gradient Boosting) tracked with MLflow.
 
 ---
 
-This is an enterprise-style operational analytics project inspired by how quick-commerce companies like Blinkit, Zepto, Swiggy Instamart, Myntra, and Ajio manage replenishment decisions across dark stores and regional fulfillment centers.
+## 2. Business Problem & Operational Context
 
-The project focuses on scalable replenishment intelligence using Spark SQL analytics, statistical trend detection, and explainable operational KPIs instead of relying entirely on heavy ML.
+### Challenges in Quick-Commerce Replenishment
+* **Space Constraints**: Dark stores cannot hold bulk inventory; every SKU on a shelf must have high velocity or strategic demand.
+* **Demand Heterogeneity**: Buying patterns differ dramatically across geographic zones (e.g., instant snacks in corporate zones vs. family staples in residential suburbs).
+* **Dead-Stock & Stockout Risks**: Traditional static reorder thresholds often cause simultaneous overstocking of declining items and stockouts of fast-moving products.
 
-Why this project is strong for Celebal:
-
-• Directly aligned with Celebal’s retail, e-commerce, and supply-chain analytics verticals
-• Demonstrates enterprise-grade Databricks workflow using Bronze/Silver/Gold Medallion architecture
-• Uses PySpark + Spark SQL + Delta Lake + MLflow - core enterprise analytics technologies
-• Focuses on operational intelligence instead of isolated model accuracy
-• Demonstrates real business KPIs such as stockout risk, SKU velocity, replenishment prioritization, and inventory stability
-• Combines explainable analytics with lightweight ML forecasting where appropriate
-• Simulates realistic quick-commerce replenishment workflows used by modern dark-store systems
-
----
-
-2. Real-World Context and Business Problem
+### Proposed Solution
+An end-to-end intelligence engine that ingests transactional order streams, computes regional velocity and risk profiles, and generates four operational action flags:
+* **SEND_MUST / SEND_SHOULD**: High-velocity or essential items that require immediate restocking.
+* **WATCH**: Emerging trend items or high-volatility products that require monitoring before major capital commitment.
+* **STOP**: Declining or dead-stock items recommended for phase-out to free up shelf space.
+* **REVIEW**: Borderline operational cases requiring human review.
 
 ---
 
-2.1 How Quick Commerce Dark Stores Work
+## 3. Dataset Strategy
 
-Quick-commerce companies like Blinkit, Zepto, and Swiggy Instamart operate dark stores - small micro-warehouses located close to residential and commercial areas to support rapid delivery.
+### Primary Dataset
+The core transaction engine uses the **Instacart Market Basket Analysis** dataset:
+* **3.4M+** Orders
+* **200K+** Users
+* **50K+** Products
+* **134** Aisles & **21** Departments
 
-Unlike traditional supermarkets:
-• customers do not walk into these stores
-• products are stocked specifically for delivery demand
-• shelf capacity is extremely limited
-• replenishment decisions must be highly optimized
+### Simulated Regional Dark Store Layer
+Because public e-commerce datasets lack physical warehouse identifiers, a synthetic `dark_store_id` layer is assigned based on user segmentation and order profiles to model realistic micro-fulfillment hubs:
 
-A typical city may contain:
-• 10-25 dark stores
-• each serving a unique demand profile
-• with different buying behavior depending on geography
+| Simulated Store Zone | Customer Profile / Buying Persona |
+| :--- | :--- |
+| `Residential_North` | High volume of weekly staples, dairy, and organic produce |
+| `Corporate_Zone` | Single-serve coffee, ready-to-eat meals, snacks |
+| `College_Area` | Energy drinks, instant noodles, late-night snacks |
+| `IT_Hub` | High weekend grocery spikes, quick lunches |
+| `Mall_Vicinity` | High impulse purchase behavior |
+| `Hospital_Zone` | Health beverages, hydration, packaged items |
 
-Examples:
-• College areas → instant food and beverages
-• Corporate zones → office snacks and ready-to-eat items
-• Residential zones → family groceries and essentials
-
-The operational challenge:
-Every day, the system must decide:
-• which products to replenish
-• which products to stop stocking
-• which emerging SKUs should be introduced
-• and how to prioritize limited shelf space
-
----
-
-## 2.2 Current Industry Challenges
-
-Most replenishment systems today rely heavily on:
-• manual judgment
-• static reorder thresholds
-• non-contextual replenishment rules
-
-Common problems:
-• Overstocking slow-moving SKUs
-• Missing emerging demand trends
-• Stockouts of fast-moving products
-• Poor regional demand awareness
-• Shelf-space inefficiency
-• Increased wastage and operational costs
+### Simulation Assumptions & Constraints
+1. **Demand-Driven**: Replenishment recommendations are derived from consumer demand velocity and reorder trends.
+2. **Pseudo-Temporal Granularity**: Sequenced order progression is mapped into rolling pseudo-week buckets to simulate temporal trends.
+3. **Capacity Constraints**: Shelf optimization uses relative ABC demand tiers rather than exact physical dimension bounds.
 
 ---
 
-## 2.3 What This Project Builds
+## 4. System Architecture
 
-This project builds an Intelligent Dark Store Replenishment Intelligence System that:
-
-• analyzes SKU demand behavior across simulated dark stores
-• identifies high-moving vs low-moving products
-• detects emerging demand trends
-• estimates replenishment urgency
-• computes explainable inventory-risk signals
-• and generates actionable SEND / STOP / WATCH replenishment recommendations
-
-Final Outputs:
-• SEND LIST → products to actively replenish
-• STOP LIST → products to phase out
-• WATCH LIST → emerging products needing proactive monitoring
-
----
-
-3. Formal Problem Statement
-
----
-
-Given historical grocery order data across multiple simulated dark stores, build a scalable analytics pipeline that:
-
-• identifies high-demand SKUs per store
-• detects declining and emerging products
-• estimates replenishment priority
-• computes inventory-risk indicators
-• generates explainable replenishment recommendations
-• supports operational decision-making using Spark SQL analytics and scalable data engineering
-
-The solution should:
-• prioritize explainability
-• remain business-oriented
-• use lightweight ML only where forecasting value justifies complexity
+```
+Raw Data (CSV)
+   │
+   ▼
+┌────────────────────────────────────────────────────────┐
+│ Bronze Layer: Ingestion & Raw Delta Tables             │
+│  - Raw schema preservation, metadata attachment        │
+└───────────────────────────┬────────────────────────────┘
+                            │
+                            ▼
+┌────────────────────────────────────────────────────────┐
+│ Silver Layer: Data Cleaning & Enrichment               │
+│  - Entity joins, time bucket features, zone mapping    │
+└───────────────────────────┬────────────────────────────┘
+                            │
+                            ▼
+┌────────────────────────────────────────────────────────┐
+│ Gold Layer: Analytical Engine                          │
+│  ├── 03_gold_demand_analysis (ABC / Affinity / CV)     │
+│  ├── 04_gold_trend_detection (LAG / Moving Averages)   │
+│  └── 05_inventory_risk_engine (Risk Scoring)           │
+└───────────────────────────┬────────────────────────────┘
+                            │
+                            ▼
+┌────────────────────────────────────────────────────────┐
+│ Replenishment Engine & Output                          │
+│  ├── 06_replenishment_plan (SEND / STOP / WATCH Logic) │
+│  └── 07_optional_ml_forecasting (XGBoost / MLflow)    │
+└────────────────────────────────────────────────────────┘
+```
 
 ---
 
-4. Dataset Strategy
+## 5. Pipeline Modules & Analytics Methodology
+
+### 5.1 Gold Demand Analytics
+* **SKU Velocity**: Tracks total order counts, unique customer penetration, and reorder frequency.
+* **ABC / Pareto Analysis**: Categorizes products per store:
+  * **Class A**: Top 80% of cumulative demand (critical availability).
+  * **Class B**: Next 15% of cumulative demand (balanced stocking).
+  * **Class C**: Bottom 5% of cumulative demand (pruning candidates).
+* **Store-SKU Affinity Index**: Quantifies relative local popularity versus city-wide baseline:
+  $$	ext{Affinity Index} = rac{	ext{Store SKU Demand Share}}{	ext{City-wide SKU Demand Share}}$$
+  * $	ext{Affinity} > 1.5$: High regional demand preference.
+  * $	ext{Affinity} < 1.0$: Lower relevance than average.
+
+### 5.2 Trend Detection Engine
+Utilizes Spark SQL window functions (`LAG`, rolling sums) over sequential pseudo-weeks to label demand trajectory:
+* **EMERGING**: Rapid week-over-week acceleration from a low baseline.
+* **GROWING**: Consistent positive week-over-week growth.
+* **STABLE**: Low variance in rolling demand.
+* **DECLINING**: Consecutive week-over-week order drop.
+* **CRITICAL_DECLINE**: Sharp downward velocity (dead-stock candidate).
+
+### 5.3 Inventory Risk Score
+An explainable operational risk metric bounded between 0 and 1:
+
+$$	ext{InventoryRiskScore} = 0.4 	imes 	ext{DemandVolatility} + 0.3 	imes 	ext{LowReorderRisk} + 0.3 	imes 	ext{TrendDecline}$$
+
+* **DemandVolatility**: Coefficient of Variation ($CV = rac{\sigma}{\mu}$) of weekly orders.
+* **LowReorderRisk**: Inverse reorder rate ($1 - 	ext{Reorder Rate}$).
+* **TrendDecline**: Normalized penalty based on negative velocity magnitude.
+
+### 5.4 Replenishment Decision Rules
+The engine combines ABC class, Trend Label, and Inventory Risk Score to assign operational actions:
+
+```sql
+CASE 
+  WHEN abc_class = 'A' AND inventory_risk_score < 0.4 THEN 'SEND_MUST'
+  WHEN abc_class IN ('A', 'B') AND trend_label IN ('GROWING', 'STABLE') THEN 'SEND_SHOULD'
+  WHEN trend_label = 'EMERGING' OR (abc_class = 'B' AND inventory_risk_score >= 0.5) THEN 'WATCH'
+  WHEN trend_label IN ('DECLINING', 'CRITICAL_DECLINE') AND inventory_risk_score > 0.6 THEN 'STOP'
+  ELSE 'REVIEW'
+END AS replenishment_action
+```
+
+### Recommended Order Quantity Logic:
+$$	ext{RecommendedQty} = 	ext{Rolling 3-Week Avg} 	imes 	ext{Safety Buffer} 	imes 	ext{Demand Multiplier}$$
 
 ---
 
-4.1 Primary Dataset
+## 6. Optional ML Forecasting Layer
 
-Dataset:
-Instacart Market Basket Analysis
-
-Source:
-https://www.kaggle.com/datasets/psparks/instacart-market-basket-analysis
-
-Dataset Size:
-• 3.4M+ orders
-• 200K+ users
-• 50K+ products
-• 134 aisles
-• 21 departments
-
-Why this dataset fits:
-The dataset contains:
-• order sequences
-• reorder behavior
-• product hierarchy
-• day-of-week demand
-• customer ordering cadence
-
-which closely resemble quick-commerce grocery operations.
+For volatile or high-velocity Class A products, an optional XGBoost / Gradient Boosting regression module forecasts next-period order quantities using historical lag features, rolling demand stats, and store zone encodings.
+* **MLflow Tracking**: Logs parameters, MAE/RMSE metrics, and model artifacts.
+* **Fallback Mechanics**: If ML inference fails or lacks historical depth, the system defaults to the deterministic SQL rolling average calculation.
 
 ---
 
-## 4.2 Simulated Regional Dark Store Layer
+## 7. Repository Structure
 
-The Instacart dataset does not contain:
-• real dark-store IDs
-• regional warehouse information
-• shelf-capacity metadata
-• inventory systems
-
-To simulate realistic multi-store operational analytics, the project introduces a synthetic dark_store_id layer.
-
-This is not fake data generation.
-It is a standard analytics simulation technique used when public datasets lack operational dimensions.
-
-Purpose:
-• simulate regional demand segmentation
-• emulate multiple dark-store behaviors
-• support replenishment intelligence analysis
-
-Example Simulated Store Profiles:
-• Residential_North
-• Corporate_Zone
-• College_Area
-• IT_Hub
-• Mall_Vicinity
-• Hospital_Zone
-
-Synthetic assignment is performed using user segmentation logic.
-
----
-
-## 4.3 Files Used
-
-| File                      | Purpose                             |
-| ------------------------- | ----------------------------------- |
-| orders.csv                | Order cadence and temporal behavior |
-| order_products__prior.csv | Historical product demand           |
-| order_products__train.csv | Validation and forecasting          |
-| products.csv              | Product metadata                    |
-| aisles.csv                | Product sub-categories              |
-| departments.csv           | Product category hierarchy          |
-
----
-
-## 4.4 Practical Assumptions and Simulation Constraints
-
-Since publicly available quick-commerce datasets do not contain real dark-store inventory, shelf-capacity, or procurement data, the project simulates dark-store operational behavior using transactional demand patterns.
-
-The following assumptions are explicitly documented:
-
-• Synthetic dark_store_id values are generated to simulate multiple regional micro-warehouses
-• Replenishment recommendations are demand-driven, not inventory-led
-• Exact warehouse stock levels are unavailable in the dataset
-• Procurement lead times and supplier delays are not modeled
-• Shelf-capacity optimization is approximated using ABC analysis and SKU prioritization
-• Demand forecasting is intended for replenishment decision support, not exact procurement quantities
-• SKU demand is represented using order-frequency signals rather than exact units consumed
-• Pseudo-temporal week buckets approximate trend progression due to limited timestamp granularity
-
-The system is designed as a scalable replenishment intelligence and operational analytics prototype focused on explainability and enterprise realism.
-
----
-
-5. Architecture - Medallion Pipeline
-
----
-
-Data Flow:
-
-Raw CSV
-→ Bronze Delta Tables
-→ Silver Analytical Tables
-→ Gold Demand Analytics
-→ Trend Detection
-→ Inventory Risk Scoring
-→ Replenishment Intelligence Engine
-→ Final SEND / STOP / WATCH Plan
-
----
-
-## 5.1 Pipeline Overview
-
-| Layer                | Notebook                      | Purpose                           | Output                  |
-| -------------------- | ----------------------------- | --------------------------------- | ----------------------- |
-| Bronze               | 01_bronze_ingestion.py        | Raw ingestion into Delta tables   | bronze tables           |
-| Silver               | 02_silver_transform.py        | Full enrichment and time features | silver.enriched_orders  |
-| Gold Demand          | 03_gold_demand_analysis.py    | SKU velocity + ABC analysis       | gold.sku_velocity       |
-| Gold Trends          | 04_gold_trend_detection.py    | Trend analysis using LAG          | gold.sku_trends         |
-| Risk Engine          | 05_inventory_risk_engine.py   | InventoryRiskScore computation    | gold.inventory_risk     |
-| Replenishment Engine | 06_replenishment_plan.py      | SEND / STOP / WATCH logic         | gold.replenishment_plan |
-| Optional ML          | 07_optional_ml_forecasting.py | Forecasting for volatile SKUs     | gold.ml_forecast        |
-
----
-
-6. Bronze Layer - Raw Ingestion
-
----
-
-Purpose:
-• ingest raw CSV files
-• create Delta Lake Bronze tables
-• preserve immutable raw data
-
-Additional Logic:
-• create simulated dark_store_id values
-• attach metadata columns
-• support reprocessing and auditability
-
-Metadata Columns:
-• _ingest_ts
-• source_file
-
----
-
-7. Silver Layer - Data Cleaning and Enrichment
-
----
-
-Purpose:
-Create a master analytical table combining:
-• orders
-• products
-• departments
-• aisle hierarchy
-• temporal features
-• regional simulation metadata
-
-Key Features Added:
-• is_weekend
-• time_bucket
-• reorder_session_flag
-• store_zone
-• pseudo-temporal progression
-
-Output Table:
-silver.enriched_orders
-
----
-
-8. Gold Demand Analytics
-
----
-
-Purpose:
-Analyze demand behavior for each:
-(dark_store × SKU) pair.
-
-Core Analytical Methods:
-
----
-
-## 8.1 SKU Velocity Analysis
-
-Measures:
-• order frequency
-• reorder behavior
-• customer penetration
-• demand stability
-
-Business Use:
-Primary replenishment demand signal.
-
----
-
-## 8.2 ABC / Pareto Analysis
-
-Classifies products into:
-• A → top 80% contributors
-• B → moderate contributors
-• C → low contributors
-
-Business Use:
-• A items always prioritized
-• C items reviewed for elimination
-
----
-
-## 8.3 Store-SKU Affinity Index
-
-Measures:
-How much more a SKU sells at a specific store compared to city average.
-
-Interpretation:
-• affinity > 1.5 → strong regional demand signal
-• affinity < 1.0 → below-average relevance
-
-Business Use:
-Supports region-aware stocking decisions.
-
----
-
-## 8.4 Demand Volatility Analysis
-
-Measures:
-Stability of weekly demand using coefficient of variation.
-
-Interpretation:
-• low volatility → predictable demand
-• high volatility → unstable replenishment behavior
-
----
-
-9. Trend Detection Engine
-
----
-
-Purpose:
-Identify:
-• emerging SKUs
-• stable products
-• declining products
-• dead-stock risk
-
-Techniques Used:
-• pseudo-week generation
-• LAG window functions
-• rolling averages
-• week-over-week growth
-
-Trend Labels:
-• EMERGING
-• GROWING
-• STABLE
-• DECLINING
-• CRITICAL_DECLINE
-
----
-
-## 9.1 Pseudo-Temporal Week Logic
-
-Since the Instacart dataset does not contain exact transactional calendar progression for all users, pseudo-week buckets are constructed using order progression sequences.
-
-This approximates temporal behavior for trend analysis while maintaining analytical consistency across customers.
-
----
-
-## 9.2 Inventory Risk Score
-
-The project computes an explainable operational KPI called:
-
-InventoryRiskScore
-
-Formula:
-
-InventoryRiskScore =
-0.4 × DemandVolatility +
-0.3 × LowReorderRisk +
-0.3 × TrendDecline
-
-Component Meaning:
-
-• DemandVolatility
-Measures instability in weekly demand patterns
-
-• LowReorderRisk
-Higher risk when reorder_rate is low, indicating weak repeat purchasing behavior
-
-• TrendDecline
-Captures declining demand momentum using trend analysis
-
-Business Interpretation:
-
-| InventoryRiskScore | Meaning                                              |
-| ------------------ | ---------------------------------------------------- |
-| High               | Inventory is unstable or likely to become dead stock |
-| Medium             | Monitor replenishment carefully                      |
-| Low                | Stable replenishment behavior                        |
-
-Usage:
-• High risk + declining trend → STOP candidate
-• High velocity + low risk → SEND_MUST
-• Emerging demand + medium risk → WATCH candidate
-
----
-
-10. Replenishment Intelligence Engine
-
----
-
-Purpose:
-Generate actionable replenishment decisions.
-
-Final Actions:
-• SEND_MUST
-• SEND_SHOULD
-• WATCH
-• STOP
-• REVIEW
-
----
-
-## 10.1 Replenishment Logic
-
-| Action      | Business Logic                              |
-| ----------- | ------------------------------------------- |
-| SEND_MUST   | High velocity + low inventory risk          |
-| SEND_SHOULD | Moderate demand + healthy reorder behavior  |
-| WATCH       | Emerging trends requiring monitoring        |
-| STOP        | Declining + high-risk dead-stock candidates |
-| REVIEW      | Borderline operational cases                |
-
----
-
-## 10.2 Recommended Quantity Logic
-
-Recommended Quantity Formula:
-
-RecommendedQty =
-rolling_3w_avg × safety_buffer × demand_multiplier
-
-Purpose:
-Estimate replenishment guidance using:
-• recent demand trends
-• operational buffers
-• demand variability
-
----
-
-11. Optional ML Forecasting Layer
-
----
-
-Purpose:
-ML is used selectively for:
-• high-velocity SKUs
-• volatile demand products
-• emerging trend forecasting
-
-The project intentionally avoids excessive ML complexity.
-
-Why?
-Because:
-• most replenishment decisions are explainable using SQL analytics
-• operational interpretability is more important than black-box models
-• lightweight forecasting is sufficient for decision support
-
-Optional Models:
-• XGBoost Regressor
-• Gradient Boosting Regressor
-
-MLflow Tracks:
-• MAE
-• feature importance
-• hyperparameters
-• forecasting artifacts
-
----
-
-12. Final Output Tables
-
----
-
-Final Replenishment Plan Columns:
-
-• dark_store_id
-• store_zone
-• product_id
-• product_name
-• department
-• abc_class
-• reorder_rate
-• trend_label
-• affinity_index
-• inventory_risk_score
-• replenishment_action
-• recommended_weekly_qty
-
-Final Outputs:
-• SEND LIST
-• STOP LIST
-• WATCH LIST
-
----
-
-13. Business Metrics
-
----
-
-Operational KPIs:
-
-• SKU velocity
-• reorder rate
-• inventory stability
-• demand volatility
-• stockout-risk indicators
-• inventory-risk score
-• replenishment prioritization efficiency
-• shelf-space optimization signals
-
----
-
-14. GitHub Repository Structure
-
----
-
+```text
 intelligent-dark-store-replenishment-system/
 │
 ├── README.md
+├── requirements.txt
+├── setup.sh
+├── run_pipeline.py
+│
 ├── notebooks/
 │   ├── 01_bronze_ingestion.py
 │   ├── 02_silver_transform.py
@@ -567,101 +180,60 @@ intelligent-dark-store-replenishment-system/
 │   ├── inventory_risk_distribution.csv
 │   └── send_stop_watch_summary.csv
 │
-├── mlflow_screenshots/
-│   └── forecasting_experiment.png
-│
 └── architecture/
-└── medallion_pipeline.png
-
----
-
-15. Interview Talking Points
-
----
-
-15.1 90-Second Summary
-
-'I built an Intelligent Dark Store Replenishment Intelligence System inspired by how quick-commerce companies like Blinkit and Zepto manage regional replenishment across dark stores.
-
-Using the Instacart dataset with 3.4 million orders, I built a Medallion pipeline on Databricks using PySpark, Delta Lake, and Spark SQL to analyze SKU demand behavior across simulated regional dark stores.
-
-The system performs ABC/Pareto analysis, SKU velocity analysis, week-over-week trend detection using LAG window functions, and store-SKU affinity indexing to identify region-specific high movers and dead-stock candidates.
-
-The pipeline also computes an explainable InventoryRiskScore combining demand volatility, reorder behavior, and trend decline signals to identify unstable SKUs and improve replenishment prioritization.
-
-The final system generates SEND, STOP, and WATCH replenishment recommendations with optional ML-based forecasting for volatile SKUs. The project is intentionally analytics-first and operationally explainable, with ML used selectively where forecasting value justifies additional complexity.'
-
----
-
-## 15.2 Likely Interview Questions
-
-Q. Why not use ML for everything?
-→ Most replenishment decisions are explainable using SQL analytics, ABC analysis, and trend logic. ML is reserved for volatile or emerging demand scenarios where forecasting value justifies added complexity.
-
-Q. What is affinity index?
-→ It measures how much more a SKU sells at a specific store compared to city average. High affinity indicates strong regional demand relevance.
-
-Q. Why simulate dark stores?
-→ Public grocery datasets lack operational warehouse metadata. Simulated regional segmentation enables realistic replenishment analytics while maintaining analytical transparency.
-
-Q. What is InventoryRiskScore?
-→ An explainable operational KPI combining demand volatility, reorder weakness, and declining trends to identify unstable inventory behavior and dead-stock risk.
-
-Q. Why use Delta Lake?
-→ Delta Lake provides ACID transactions, versioning, reliable reprocessing, and scalable Medallion architecture support for enterprise analytics workflows.
-
-## Quick Start
-
-### Automated Setup
-```bash
-./setup.sh
+    └── medallion_pipeline.png
 ```
 
-This will:
-- Check system requirements (Python, Java)
-- Install all dependencies
-- Create necessary directories
-- Provide run instructions
+---
 
-### Manual Setup
-1. Ensure Python 3.7+ and Java 8+ are installed
-2. Install dependencies: `pip install -r requirements.txt`
-3. Run the pipeline: `./run_pipeline.sh`
+## 8. Quick Start & Execution
 
 ### Prerequisites
-- Python 3.7+
-- Java 8+ (required for PySpark)
-- PySpark with Delta Lake support
-- MLflow (for optional ML forecasting)
-- XGBoost (for optional ML forecasting)
+* Python 3.8+
+* Java 8 or 11 (Required for PySpark)
+* Apache Spark 3.x with Delta Lake support
 
-**Note**: The notebooks use Delta Lake for table storage. Ensure delta-spark is properly configured for local execution.
-
-### Option 1: Bash Script (Recommended)
+### Option 1: Automated Script (Local PySpark)
 ```bash
-./run_pipeline.sh
-```
+# Clone the repository
+git clone https://github.com/your-username/intelligent-dark-store-replenishment-system.git
+cd intelligent-dark-store-replenishment-system
 
-### Option 2: Python Script
-```bash
+# Run setup
+chmod +x setup.sh
+./setup.sh
+
+# Execute entire pipeline
 python run_pipeline.py
 ```
 
-### Option 3: Manual Execution
-Run notebooks individually:
-```bash
-python notebooks/01_bronze_ingestion.py
-python notebooks/02_silver_transform.py
-# ... continue with remaining notebooks
-```
-
-### For Databricks
-1. Upload all files to your Databricks workspace
-2. Update file paths in notebooks to use `/dbfs/FileStore/data/` instead of local paths
-3. Run notebooks sequentially in Databricks
+### Option 2: Databricks Deployment
+1. Import the `notebooks/` directory into your Databricks workspace.
+2. Upload the raw dataset to DBFS or Unity Catalog (`/dbfs/FileStore/data/`).
+3. Attach notebooks to a cluster running **Databricks Runtime 10.4+ LTS** (includes PySpark & Delta Lake).
+4. Run `01_bronze_ingestion.py` through `06_replenishment_plan.py` sequentially.
 
 ---
 
-Built an Intelligent Dark Store Replenishment Intelligence System on Databricks processing 3.4M+ Instacart orders via PySpark Medallion architecture; applied Spark SQL ABC/Pareto analysis, LAG-based trend detection, store-SKU affinity indexing, and explainable InventoryRiskScore analytics to generate SEND/STOP/WATCH replenishment recommendations for simulated regional dark stores, with MLflow-tracked forecasting for high-velocity SKUs.
+## 9. Output Schema Example
 
-End of Project Documentation
+### `gold.replenishment_plan`
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `dark_store_id` | String | Simulated micro-fulfillment store ID |
+| `store_zone` | String | Geographic zone profile (e.g., Corporate_Zone) |
+| `product_id` | Integer | Unique SKU identifier |
+| `product_name` | String | SKU name |
+| `abc_class` | String | Pareto demand category (`A`, `B`, `C`) |
+| `affinity_index` | Double | Relative local demand concentration |
+| `trend_label` | String | Demand trajectory flag (`EMERGING`, `STABLE`, etc.) |
+| `inventory_risk_score` | Double | Operational risk score (0.0 to 1.0) |
+| `replenishment_action` | String | Recommendation (`SEND_MUST`, `SEND_SHOULD`, `WATCH`, `STOP`, `REVIEW`) |
+| `recommended_weekly_qty`| Integer | Suggested units to transfer |
+
+---
+
+## 10. License
+
+This project is open-source under the [MIT License](LICENSE).
